@@ -72,8 +72,16 @@ def _weekday_index(word: str | None) -> int | None:
     return table.get(word)
 
 
+# 星期几的字符：一二三四五六日天或数字 1-7。注意“一”后面跟“共”时
+# 是“一共”（总共）不是周一——“上周一共花了多少钱”曾被误读成“上周一”，
+# 整周只查了上周一那一天（2026-11-30 回归）。_WEEKDAY_CHAR 带捕获组，
+# _WEEKDAY_CHAR_NC 不带，用在只做扫描匹配的地方。
+_WEEKDAY_CHAR = r"((?:[二三四五六日天2-7]|一(?!共)|1))"
+_WEEKDAY_CHAR_NC = r"(?:[二三四五六日天2-7]|一(?!共)|1)"
+
+
 # 裸写的星期几：“周一”“星期二”前面没有上/下/这/本/每。
-_BARE_WEEKDAY_RE = re.compile(r"(?<![上下这本每])(?:星期|周)([一二三四五六日天1-7])")
+_BARE_WEEKDAY_RE = re.compile(r"(?<![上下这本每])(?:星期|周)" + _WEEKDAY_CHAR)
 
 
 def _bare_weekday(text: str, today: dt.date) -> dt.date | None:
@@ -144,14 +152,14 @@ def resolve_relative(text: str, today: dt.date) -> dt.date | None:
         if num:
             return today - num * 7 * DAY
 
-    last_weekday = re.search(r"上(?:个)?(?:星期|周)([一二三四五六日天1-7])", text)
+    last_weekday = re.search(r"上(?:个)?(?:星期|周)" + _WEEKDAY_CHAR, text)
     if last_weekday:
         target = _weekday_index(last_weekday.group(1))
         if target is not None:
             delta = (today.weekday() - target) % 7 or 7
             return today - delta * DAY
 
-    this_weekday = re.search(r"(?:这|本)(?:个)?(?:星期|周)([一二三四五六日天1-7])", text)
+    this_weekday = re.search(r"(?:这|本)(?:个)?(?:星期|周)" + _WEEKDAY_CHAR, text)
     if this_weekday:
         target = _weekday_index(this_weekday.group(1))
         if target is not None:
@@ -192,7 +200,7 @@ def _single_day(text: str, today: dt.date) -> dt.date | None:
                 return None
 
     # 上周五 / 这周三：只有跟着数字或汉字星期的才算单日，"上个星期"仍走整周区间
-    weekday = re.search(r"(上|这|本)(?:个)?(?:星期|周)([一二三四五六日天1-7])", text)
+    weekday = re.search(r"(上|这|本)(?:个)?(?:星期|周)" + _WEEKDAY_CHAR, text)
     if weekday:
         target = _weekday_index(weekday.group(2))
         if target is not None:
@@ -248,8 +256,8 @@ _DAY_MENTION_RE = re.compile(
     r"|(?:上上个月|上个?月|这个月|本月)\s*\d{1,2}\s*[日号]"
     r"|(?<!\d)\d{1,2}月\d{1,2}[日号]"
     r"|(?:^|[，,、；;。\s和与及到至])\d{1,2}[./-]\d{1,2}(?![\d元折%.])"
-    r"|(?:上|这|本)(?:个)?(?:星期|周)[一二三四五六日天1-7]"
-    r"|(?<![上下这本每])(?:星期|周)[一二三四五六日天1-7]"
+    r"|(?:上|这|本)(?:个)?(?:星期|周)" + _WEEKDAY_CHAR_NC +
+    r"|(?<![上下这本每])(?:星期|周)" + _WEEKDAY_CHAR_NC +
     r"|大前天|前天|昨天|昨日|昨晚|今天|今日|今晚|今早|明天|明早|明晚|后天"
     r"|[0-9一二两三四五六七八九十]+\s*天前"
 )
@@ -296,7 +304,7 @@ _RELATIVE_DAY_DELTA = {"今天": 0, "今日": 0, "今晚": 0, "明天": 1, "明�
 # 一侧是星期几（可带这/本/上/下锚点，也可裸写“周五”），另一侧是星期几或
 # 今天/昨天这类相对日。组 1-3 是左侧（锚点、星期、相对日），组 4-6 是右侧。
 _DAY_SIDE_RE = (
-    r"(?:(这|本|上|下)(?:个)?(?:星期|周)|(?:星期|周))?([一二三四五六日天1-7])"
+    r"(?:(这|本|上|下)(?:个)?(?:星期|周)|(?:星期|周))?" + _WEEKDAY_CHAR +
     r"|(今天|今日|今晚|明天|明早|明晚|昨天|昨日|昨晚|前天|后天)"
 )
 _WEEKDAY_PAIR_RE = re.compile(
