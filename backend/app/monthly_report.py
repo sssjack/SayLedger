@@ -12,7 +12,7 @@ import datetime as dt
 import json
 import re
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import func, select
@@ -284,38 +284,66 @@ def list_periods(db: Session, user_id: int) -> list[str]:
         .order_by(MonthlyReport.period.desc())).all())
 
 
+CATEGORY_EMOJI = {
+    "餐饮": "🍜", "交通": "🚗", "购物": "🛍️", "服饰": "👕", "居住": "🏠",
+    "娱乐": "🎬", "医疗": "💊", "教育": "📚", "数码": "📱", "旅行": "✈️",
+    "人情": "🎁", "其他": "📌",
+}
+
+_DIVIDER = "━" * 16
+_BAR_LEN = 12
+
+
+def _share_bar(share: Decimal) -> str:
+    """占比条：12 格方块，实心格数按占比取整（至少 1 格，只要有支出）。"""
+    filled = int((share / 100 * _BAR_LEN).to_integral_value(rounding=ROUND_HALF_UP))
+    filled = max(1, min(_BAR_LEN, filled))
+    return "█" * filled + "░" * (_BAR_LEN - filled)
+
+
 def format_monthly_report_text(report: dict[str, Any]) -> str:
-    """微信推送文案：控制在 1000 字以内，数字只来自报告本身。"""
-    lines = [f"📊 {report['label']}消费报告"]
+    """微信推送文案：微信纯文本没有富文本，只能靠分区、图标和占比条排版。
+
+    控制在 1000 字以内（apply_chat 会截断），数字只来自报告本身。
+    """
+    lines = [f"📊 {report['label']}消费报告", _DIVIDER]
     if not report["count"] and not report["income"]:
         lines.append("这个月还没有账单哦～")
         return "\n".join(lines)
     total = Decimal(str(report["total"]))
-    lines.append(f"个人净支出 {_money(total)} · 共 {report['count']} 笔 · 日均 {_money(report['average_per_day'])}")
+    lines.append(f"💰 个人净支出 {_money(total)}")
+    lines.append(f"🧾 共 {report['count']} 笔 · 日均 {_money(report['average_per_day'])}")
+    if report["income"]:
+        lines.append(f"📈 收入 {_money(report['income'])} · {report['income_count']} 笔")
     if report["previous_count"] and report["change_pct"] is not None:
         delta = total - Decimal(str(report["previous_total"]))
         sign = "+" if delta >= 0 else "-"
-        lines.append(f"比上月 {sign}{_money(abs(delta))}（{report['change_pct']:+.1f}%）")
-    if report["income"]:
-        lines.append(f"收入 {_money(report['income'])} · {report['income_count']} 笔")
+        arrow = "🔺" if delta >= 0 else "🔻"
+        lines.append(f"{arrow} 比上月 {sign}{_money(abs(delta))}（{report['change_pct']:+.1f}%）")
     if report["categories"]:
-        top3 = report["categories"][:3]
-        parts = []
-        for item in top3:
+        lines.append("")
+        lines.append("📂 分类构成")
+        for item in report["categories"][:4]:
             share = (Decimal(str(item["value"])) / total * 100) if total else Decimal(0)
-            parts.append(f"{item['label']} {_money(item['value'])}（{share:.0f}%）")
-        lines.append("分类：" + " · ".join(parts))
+            emoji = CATEGORY_EMOJI.get(item["label"], "•")
+            lines.append(f"{emoji} {item['label']} {_money(item['value'])}（{share:.0f}%）")
+            lines.append(f"　 {_share_bar(share)}")
     if report["biggest_day"]["value"] > 0:
         d = dt.date.fromisoformat(report["biggest_day"]["date"])
-        lines.append(f"花得最多的一天：{d.month}月{d.day}日 {_money(report['biggest_day']['value'])}")
+        lines.append("")
+        lines.append(f"🔥 花得最多：{d.month}月{d.day}日 {_money(report['biggest_day']['value'])}")
     narrative = report.get("narrative") or {}
-    if narrative.get("headline"):
-        lines.append(f"AI 点评：{narrative['headline']}")
-    for point in (narrative.get("points") or [])[:3]:
-        lines.append(f"· {point}")
-    if narrative.get("tip"):
-        lines.append(f"建议：{narrative['tip']}")
-    lines.append("完整可视化报告在 App「报表」页查看")
+    if narrative.get("headline") or narrative.get("points") or narrative.get("tip"):
+        lines.append("")
+        lines.append("🤖 AI 点评")
+        if narrative.get("headline"):
+            lines.append(f"「{narrative['headline']}」")
+        for point in (narrative.get("points") or [])[:3]:
+            lines.append(f"· {point}")
+        if narrative.get("tip"):
+            lines.append(f"💡 建议：{narrative['tip']}")
+    lines.append("")
+    lines.append("👉 完整可视化报告在 App「报表」页查看")
     return "\n".join(lines)[:950]
 
 
