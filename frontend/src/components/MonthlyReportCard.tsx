@@ -188,6 +188,9 @@ export function MonthlyReportCard({ periodMonth }: Props) {
                     </span>
                   </div>
                 )}
+                {report.previous_partial && (
+                  <div className="mt-0.5 text-[12px] text-ink-400">上月从月中才开始记账，未做环比</div>
+                )}
               </div>
               <div>
                 <div className="text-[12px] text-ink-500">真实收入</div>

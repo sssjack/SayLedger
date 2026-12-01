@@ -201,6 +201,7 @@ export type MonthlyReport = {
   previous_period: string
   previous_total: number
   previous_count: number
+  previous_partial: boolean
   change_pct: number | null
   categories: GroupStat[]
   payments: GroupStat[]

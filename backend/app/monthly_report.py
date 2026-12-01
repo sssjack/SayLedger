@@ -15,11 +15,11 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai import AIError, call_model
-from app.db import Message, MonthlyReport, User, WechatBinding, WechatDelivery
+from app.db import Message, MonthlyReport, Transaction, User, WechatBinding, WechatDelivery
 from app.finance import lock_ledger
 from app.query import load_transactions, summarize
 
@@ -71,6 +71,12 @@ def build_monthly_report(db: Session, user_id: int, period: str) -> dict[str, An
     prev = summarize(
         load_transactions(db, user_id, {**query, "start": prev_start.isoformat(),
                                         "end": prev_end.isoformat()}), query)
+    # 上月只记了半截（账本最早一笔落在上月中间）时环比会严重失真：
+    # 标记 partial 并停用 change_pct，文案和 AI 点评都不许拿它下结论。
+    earliest = db.scalar(select(func.min(Transaction.occurred_at)).where(
+        Transaction.user_id == user_id, Transaction.deleted_at.is_(None)))
+    previous_partial = bool(
+        earliest is not None and prev_start < earliest.date() <= prev_end)
 
     # 每日：整月每一天都给（没花钱的日子为 0），前端画图不用再补。
     by_day = {g["label"]: float(g["value"])
@@ -125,8 +131,9 @@ def build_monthly_report(db: Session, user_id: int, period: str) -> dict[str, An
         "average_per_day": round(total / days_in_month, 2),
         "average_per_txn": float(stats["average"]), "max_single": float(stats["max"]),
         "previous_period": prev_period, "previous_total": prev_total,
-        "previous_count": prev["count"],
-        "change_pct": round((total - prev_total) / prev_total * 100, 1) if prev_total > 0 else None,
+        "previous_count": prev["count"], "previous_partial": previous_partial,
+        "change_pct": None if previous_partial or prev_total <= 0
+        else round((total - prev_total) / prev_total * 100, 1),
         "categories": [{"label": g["label"], "value": float(g["value"])} for g in stats["by_category"]],
         "payments": [{"label": g["label"], "value": float(g["value"])} for g in stats["by_payment"]],
         "daily": daily, "weeks": weeks,
@@ -188,6 +195,8 @@ def ai_narrative(report: dict[str, Any]) -> dict[str, Any]:
         "分类汇总": report["categories"],
         "付款方式汇总": report["payments"],
         "上月总支出": report["previous_total"], "环比变化百分比": report["change_pct"],
+        "上月数据完整性": "不完整（上月是从月中才开始记账的，环比不可比，不要据此说增减）"
+        if report.get("previous_partial") else "完整",
         "周末日均": report["weekend"]["average"], "工作日日均": report["weekday"]["average"],
         "花得最多的一天": report["biggest_day"],
         "常去商户": report["top_merchants"],
