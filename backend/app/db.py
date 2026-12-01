@@ -241,6 +241,28 @@ class WeeklyReport(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class MonthlyReport(Base):
+    """月度消费报告：一键生成与每月最后一天 20:00 自动推送共用同一行。
+
+    (user_id, period) 唯一；payload_json 存整份报告（后端算的数字 + AI 点评），
+    报表页直接读它渲染，不重算。pushed_at 记录自动推送是否已发，手动重新生成
+    不清它，保证一个月只自动推一次。
+    """
+
+    __tablename__ = "monthly_reports"
+    __table_args__ = (UniqueConstraint("user_id", "period"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    period: Mapped[str] = mapped_column(String(7))
+    payload_json: Mapped[str] = mapped_column(Text, default="")
+    push_status: Mapped[str] = mapped_column(String(32), default="")
+    pushed_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True, default=None)
+    total: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class Message(Base):
     """对话历史，用于让 AI 理解上下文与后续追问。"""
 

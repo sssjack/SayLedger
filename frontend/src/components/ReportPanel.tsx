@@ -8,6 +8,7 @@ import { ICON_MAP } from './TransactionCard'
 import { Amount } from './Amount'
 import { EmptyState } from './EmptyState'
 import { StatsNote } from './StatsNote'
+import { MonthlyReportCard } from './MonthlyReportCard'
 import type { Period } from './PeriodPicker'
 
 type Props = {
@@ -352,6 +353,18 @@ export function ReportPanel({ period, refreshKey }: Props) {
               </div>
             </div>
           </div>
+
+          <MonthlyReportCard
+            periodMonth={
+              period.mode === 'month'
+                ? period.anchor.slice(0, 7)
+                : (() => {
+                    const now = new Date()
+                    const offset = now.getTimezoneOffset() * 60000
+                    return new Date(now.getTime() - offset).toISOString().slice(0, 7)
+                  })()
+            }
+          />
 
           {report.top_transactions.length > 0 && (
             <div className="card p-4">

@@ -150,6 +150,11 @@ class MemoManager:
                     from app.weekly import fire_weekly_reports
 
                     await asyncio.to_thread(fire_weekly_reports)
+                    # 月度报告自动推送：只在每月最后一天 20:00 的扫描里真正触发；
+                    # 去重靠 MonthlyReport 表的 pushed_at，一个月只推一次。
+                    from app.monthly_report import fire_monthly_reports
+
+                    await asyncio.to_thread(fire_monthly_reports)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # noqa: BLE001

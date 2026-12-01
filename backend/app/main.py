@@ -1258,6 +1258,44 @@ def insight(body: InsightBody, user=Depends(current_user), db: Session = Depends
     return {"insight": insight_payload}
 
 
+class MonthlyReportBody(BaseModel):
+    period: str | None = None
+
+
+@app.post("/api/monthly-report/generate")
+def monthly_report_generate(body: MonthlyReportBody, user=Depends(current_user),
+                            db: Session = Depends(get_db)):
+    """一键生成某月的 AI 消费报告：数字由后端算，AI 只写点评，整份存库供报表页渲染。"""
+    from app.monthly_report import generate_monthly_report, parse_period
+
+    period = body.period or now_local().strftime("%Y-%m")
+    try:
+        parse_period(period)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    report = generate_monthly_report(db, user.id, period, source="manual")
+    db.commit()
+    return {"report": report}
+
+
+@app.get("/api/monthly-report")
+def monthly_report_get(period: str, user=Depends(current_user), db: Session = Depends(get_db)):
+    from app.monthly_report import get_monthly_report, parse_period
+
+    try:
+        parse_period(period)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"report": get_monthly_report(db, user.id, period)}
+
+
+@app.get("/api/monthly-reports")
+def monthly_report_periods(user=Depends(current_user), db: Session = Depends(get_db)):
+    from app.monthly_report import list_periods
+
+    return {"periods": list_periods(db, user.id)}
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "time": now_local().isoformat(), "model": settings.ai_model}

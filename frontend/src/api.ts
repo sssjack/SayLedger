@@ -186,6 +186,37 @@ export type Insight = {
   tip: string
 }
 
+export type MonthlyReport = {
+  period: string
+  label: string
+  period_start: string
+  period_end: string
+  total: number
+  count: number
+  income: number
+  income_count: number
+  average_per_day: number
+  average_per_txn: number
+  max_single: number
+  previous_period: string
+  previous_total: number
+  previous_count: number
+  change_pct: number | null
+  categories: GroupStat[]
+  payments: GroupStat[]
+  daily: { date: string; value: number }[]
+  weeks: { start: string; end: string; label: string; value: number }[]
+  weekend: { days: number; total: number; average: number }
+  weekday: { days: number; total: number; average: number }
+  days_with_spending: number
+  biggest_day: { date: string; value: number }
+  top_merchants: { label: string; value: number; count: number }[]
+  top_transactions: { date: string; merchant: string; note: string; category: string; amount: number }[]
+  narrative: Insight & { ai: boolean }
+  source: string
+  generated_at: string
+}
+
 /** 应用可能挂在 /jizhang/ 这类子路径下，接口地址要跟着 base 走 */
 export const BASE = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
 
@@ -301,6 +332,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ period, anchor: opts.anchor, start: opts.start, end: opts.end }),
     }),
+  monthlyReport: (period: string) =>
+    request<{ report: MonthlyReport | null }>(`/api/monthly-report?period=${period}`),
+  generateMonthlyReport: (period: string) =>
+    request<{ report: MonthlyReport }>('/api/monthly-report/generate', {
+      method: 'POST',
+      body: JSON.stringify({ period }),
+    }),
+  monthlyReportPeriods: () => request<{ periods: string[] }>('/api/monthly-reports'),
 
   transactions: (params: {
     limit?: number
